@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "runpod-ltx-worker"
+version = "0.1.0"
+description = "Custom Runpod Serverless worker for Lightricks LTX-2.5"
+requires-python = ">=3.11"
+dependencies = [
+    "boto3==1.42.21",
+    "runpod==1.7.13",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<10"]
+
+[tool.setuptools.packages.find]
+include = ["worker*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
