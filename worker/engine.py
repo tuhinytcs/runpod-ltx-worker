@@ -80,16 +80,17 @@ class LTXVideoEngine:
 
     def _create_pipeline(self, model: str):
         from ltx_core.loader import LTXV_LORA_COMFY_RENAMING_MAP, LoraPathStrengthAndSDOps
-        from ltx_core.quantization import QuantizationPolicy
+        from ltx_core.quantization.fp8_cast import build_policy as build_fp8_cast_policy
         from ltx_pipelines.dfr_pipeline import DFRPipeline
         from ltx_pipelines.distilled import DistilledPipeline
         from ltx_pipelines.utils.model_paths import ModelPaths
         from ltx_pipelines.utils.types import OffloadMode
 
+        transformer_path = str(
+            self.config.model_dir / "diffusion_models/ltx-2.5-22b-distilled-transformer-bf16.safetensors",
+        )
         model_paths = ModelPaths.from_split(
-            transformer_path=str(
-                self.config.model_dir / "diffusion_models/ltx-2.5-22b-distilled-transformer-bf16.safetensors",
-            ),
+            transformer_path=transformer_path,
             text_encoder_path=str(
                 self.config.model_dir / "text_encoders/gemma4-12b-with-proj-ltx-2.5-bf16.safetensors",
             ),
@@ -101,7 +102,7 @@ class LTXVideoEngine:
             self.config.model_dir
             / "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
         )
-        quantization = QuantizationPolicy.fp8_cast()
+        quantization = build_fp8_cast_policy(transformer_path)
         if model == "ltx-2-5-fast":
             return DistilledPipeline(
                 model_paths=model_paths,
