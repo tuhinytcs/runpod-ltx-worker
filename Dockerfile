@@ -1,4 +1,4 @@
-FROM ghcr.io/astral-sh/uv@sha256:08f409e1d53e77dfb5b65c788491f8ca70fe1d2d459f41c89afa2fcbef998abe AS uv
+FROM ghcr.io/astral-sh/uv:0.9.8 AS uv
 
 FROM nvidia/cuda:13.2.0-cudnn-runtime-ubuntu24.04
 
