@@ -52,20 +52,43 @@ models/ltx-2.5/
 The first five files are required for fast mode; the detailing LoRA is required
 for pro mode. The weights total roughly 66 GiB before adding the detailing LoRA.
 Accept the LTX-2.5 model and LoRA license terms before downloading their weights.
-Download them directly to the mounted volume (not into the image):
+Check that the mounted volume has at least 70 GiB free for the fast-model files,
+plus extra room for the Hugging Face cache, the optional pro LoRA, and outputs.
+The main transformer checkpoint alone is about 42 GB. If a download reports
+`Disk quota exceeded`, expand the volume or free space before retrying.
+For a loader Pod with the network volume mounted at `/workspace`, install the
+Hugging Face CLI if `hf` is not already available, then download the files to
+the mounted volume (not into the image). Adjust `VOLUME_ROOT` if the Pod uses a
+different mount path. Mount the same volume at `/runpod-volume` in the worker.
+Set a Hugging Face read token as the loader Pod's `HF_TOKEN` secret/environment
+variable before running the downloads. The `hf` CLI reads `HF_TOKEN`
+automatically ([Hugging Face docs](https://huggingface.co/docs/huggingface_hub/en/package_reference/environment_variables)),
+so interactive `hf auth login` is not needed. The commands below check that the
+token is set and export it for `hf`. This also avoids saving the token under
+`HF_HOME` on the persistent network volume.
 
 ```bash
-hf auth login
+df -h /workspace
+python3 -m venv /tmp/hf-cli
+/tmp/hf-cli/bin/python -m pip install --upgrade huggingface_hub
+export PATH="/tmp/hf-cli/bin:$PATH"
+: "${HF_TOKEN:?Set HF_TOKEN as a secret/environment variable on the loader Pod}"
+export HF_TOKEN
+export VOLUME_ROOT=/workspace
+export HF_HOME="$VOLUME_ROOT/hf"
+export MODEL_DIR="$VOLUME_ROOT/models/ltx-2.5"
+mkdir -p "$MODEL_DIR/loras"
+
 hf download Lightricks/LTX-2.5 \
   diffusion_models/ltx-2.5-22b-distilled-transformer-bf16.safetensors \
   text_encoders/gemma4-12b-with-proj-ltx-2.5-bf16.safetensors \
   vae/ltx-2.5-video-vae-bf16.safetensors \
   vae/ltx-2.5-audio-vae-bf16.safetensors \
   latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors \
-  --local-dir /runpod-volume/models/ltx-2.5
+  --local-dir "$MODEL_DIR"
 hf download Lightricks/LTX-2.5-22b-IC-LoRA-Pixel-Spatial-Upscaler \
   ltx-2.5-22b-ic-lora-pixel-spatial-upscaler-x2-1.0.safetensors \
-  --local-dir /runpod-volume/models/ltx-2.5/loras
+  --local-dir "$MODEL_DIR/loras"
 ```
 
 ## Configuration
@@ -90,6 +113,13 @@ Configure these environment variables on the Runpod worker template:
 Keep storage credentials in Runpod secrets, not in the Docker image. The
 presigning endpoint must be reachable by the application that downloads the
 video. Configure bucket CORS only if a browser downloads the URL directly.
+
+Runpod's S3-compatible API accesses network volumes; its bucket name is the
+network volume ID, not the S3 API key. However, Runpod currently does not support
+presigned URLs, which this worker needs to return downloadable `video_url`
+values. Use an object-storage provider that supports presigned GET URLs (such as
+AWS S3 or Cloudflare R2) for generated videos. See
+[Runpod's S3 API compatibility notes](https://docs.runpod.io/storage/s3-api#s3-api-compatibility-reference).
 
 `ltx-2-5-fast` accepts 6–20 second durations only at 720p/1080p and 24/25 FPS;
 all other fast configurations, and all pro configurations, accept 6, 8, or 10
