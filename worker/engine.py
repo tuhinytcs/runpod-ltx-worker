@@ -136,6 +136,7 @@ class LTXVideoEngine:
 
     @staticmethod
     def _run_pipeline(pipeline, request: GenerationRequest, image_path: Path | None):
+        import torch
         from ltx_pipelines.utils.types import ImageConditioningInput
 
         images = (
@@ -143,15 +144,16 @@ class LTXVideoEngine:
             if image_path is not None else []
         )
         width, height = request.width_height
-        return pipeline(
-            prompt=request.prompt,
-            seed=secrets.randbelow(2**31 - 1),
-            height=height,
-            width=width,
-            frame_rate=float(request.fps),
-            images=images,
-            num_frames=request.num_frames,
-        )
+        with torch.inference_mode():
+            return pipeline(
+                prompt=request.prompt,
+                seed=secrets.randbelow(2**31 - 1),
+                height=height,
+                width=width,
+                frame_rate=float(request.fps),
+                images=images,
+                num_frames=request.num_frames,
+            )
 
     @staticmethod
     def _encode_video(result, request: GenerationRequest, output_path: Path) -> None:

@@ -144,6 +144,24 @@ python -m pip install -e '.[test]'
 pytest
 ```
 
+Test the Google Cloud Storage S3-compatible connection locally using the
+`S3_*` variables above. For GCS, the transfer script defaults to
+`https://storage.googleapis.com` and signing region `auto`:
+
+```bash
+python scripts/gcs_s3_transfer.py roundtrip /path/to/small-test-file \
+  --download-to /tmp/gcs-roundtrip-copy
+```
+
+The round-trip uploads to a unique key below `S3_KEY_PREFIX/smoke-tests/`,
+downloads it, and compares SHA-256 hashes. It leaves the uploaded test object
+in the bucket; remove it manually if no longer needed. Both the script and
+worker use a single `PutObject` request for files up to 5 GB instead of boto3's
+multipart `UploadPart` path. For Google Cloud Storage, the worker also disables
+optional botocore checksums (`request_checksum_calculation=when_required`,
+`response_checksum_validation=when_required`).
+The script uses HMAC credentials and does not use `S3_PRESIGN_ENDPOINT_URL`.
+
 For an end-to-end local handler test, use Runpod's local API mode with a GPU,
 mounted model files, and S3 configuration:
 

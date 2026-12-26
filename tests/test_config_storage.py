@@ -29,8 +29,8 @@ class FakeS3:
         self.uploads = []
         self.presigns = []
 
-    def upload_file(self, filename, bucket, key, *, ExtraArgs):
-        self.uploads.append((filename, bucket, key, ExtraArgs))
+    def put_object(self, **kwargs):
+        self.uploads.append(kwargs)
 
     def generate_presigned_url(self, operation, *, Params, ExpiresIn):
         self.presigns.append((operation, Params, ExpiresIn))
@@ -46,11 +46,28 @@ def test_storage_uploads_mp4_and_returns_signed_https_url(tmp_path):
     url = storage.upload(video)
 
     assert url.startswith("https://")
-    assert s3.uploads[0][1] == "bucket"
-    assert s3.uploads[0][3] == {"ContentType": "video/mp4"}
+    assert s3.uploads[0]["Bucket"] == "bucket"
+    assert s3.uploads[0]["ContentLength"] == 3
+    assert s3.uploads[0]["ContentType"] == "video/mp4"
+    assert s3.uploads[0]["Body"].closed
     assert s3.presigns[0][0] == "get_object"
     assert s3.presigns[0][1]["Bucket"] == "bucket"
     assert s3.presigns[0][2] == 60
+
+
+def test_gcs_clients_use_required_only_checksum_calculation():
+    storage = S3VideoStorage(
+        config(
+            s3_endpoint_url="https://storage.googleapis.com",
+            s3_presign_endpoint_url="https://storage.googleapis.com",
+            s3_region="auto",
+        ),
+    )
+
+    assert storage.s3_client.meta.config.request_checksum_calculation == "when_required"
+    assert storage.s3_client.meta.config.response_checksum_validation == "when_required"
+    assert storage.presign_client.meta.config.request_checksum_calculation == "when_required"
+    assert storage.presign_client.meta.config.response_checksum_validation == "when_required"
 
 
 @pytest.mark.parametrize("offload", ["none", "cpu", "disk"])

@@ -1,9 +1,51 @@
+import sys
 import subprocess
+from contextlib import contextmanager
 from pathlib import Path
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
 from worker.engine import LTXVideoEngine
+
+
+def test_run_pipeline_uses_torch_inference_mode(monkeypatch):
+    inference_mode_active = False
+
+    @contextmanager
+    def inference_mode():
+        nonlocal inference_mode_active
+        inference_mode_active = True
+        try:
+            yield
+        finally:
+            inference_mode_active = False
+
+    fake_torch = SimpleNamespace(inference_mode=inference_mode)
+    fake_ltx_pipelines = ModuleType("ltx_pipelines")
+    fake_utils = ModuleType("ltx_pipelines.utils")
+    fake_types = ModuleType("ltx_pipelines.utils.types")
+    fake_types.ImageConditioningInput = SimpleNamespace()
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+    monkeypatch.setitem(sys.modules, "ltx_pipelines", fake_ltx_pipelines)
+    monkeypatch.setitem(sys.modules, "ltx_pipelines.utils", fake_utils)
+    monkeypatch.setitem(sys.modules, "ltx_pipelines.utils.types", fake_types)
+
+    class FakePipeline:
+        def __call__(self, **kwargs):
+            assert inference_mode_active
+            return kwargs
+
+    request = SimpleNamespace(
+        prompt="test",
+        width_height=(1280, 704),
+        fps=24,
+        num_frames=145,
+    )
+    result = LTXVideoEngine._run_pipeline(FakePipeline(), request, None)
+
+    assert result["num_frames"] == 145
+    assert not inference_mode_active
 
 
 def test_strip_audio_remuxes_mp4_without_reencoding_video(tmp_path, monkeypatch):
